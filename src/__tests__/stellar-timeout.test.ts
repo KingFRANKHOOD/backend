@@ -3,17 +3,29 @@ import { rpc, TransactionBuilder, Keypair } from "@stellar/stellar-sdk";
 
 jest.mock("@stellar/stellar-sdk", () => {
   const actual = jest.requireActual("@stellar/stellar-sdk");
+  const mockTx = {
+    fee: "100",
+    sign: jest.fn().mockReturnThis(),
+    toXDR: jest.fn().mockReturnValue("AAAA"),
+    operations: [],
+    timeBounds: { minTime: 0, maxTime: 0 },
+    tx: { timeBounds: { minTime: 0, maxTime: 0 } },
+  };
+  class MockTransactionBuilder {
+    static fromXDR = jest.fn().mockReturnValue({ ...mockTx });
+    constructor(_account: any, _opts: any) {}
+    build = jest.fn().mockReturnValue(mockTx);
+    addOperation = jest.fn().mockReturnThis();
+    setTimeout = jest.fn().mockReturnThis();
+  }
   return {
     ...actual,
-    TransactionBuilder: {
-      ...actual.TransactionBuilder,
-      fromXDR: jest.fn(),
-    },
+    TransactionBuilder: MockTransactionBuilder,
   };
 });
 
 function makeGetTransactionResponse(
-  status: rpc.Api.GetTransactionStatus
+  status: rpc.Api.GetTransactionStatus,
 ): rpc.Api.GetTransactionResponse {
   return {
     status,
@@ -42,12 +54,30 @@ describe("signAndSubmit timeout behavior", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     keypair = Keypair.random();
-    (TransactionBuilder.fromXDR as jest.Mock).mockReturnValue({
-      sign: jest.fn(),
-    });
+    const mockTx = {
+      fee: "100",
+      sign: jest.fn().mockReturnThis(),
+      operations: [],
+      timeBounds: { minTime: 0, maxTime: 0 },
+      tx: { timeBounds: { minTime: 0, maxTime: 0 } },
+    };
+    (TransactionBuilder.fromXDR as jest.Mock).mockReturnValue({ ...mockTx });
     client = {
       sendTransaction: jest.fn(),
       getTransaction: jest.fn(),
+      getLedgerEntries: jest.fn().mockResolvedValue({
+        entries: [
+          {
+            key: Buffer.from(""),
+            val: {
+              account: () => ({
+                seqNum: () => "100",
+              }),
+            },
+          },
+        ],
+        latestLedger: 1000,
+      }),
     } as unknown as rpc.Server;
     // Speed up the polling delay from 1500ms to 10ms
     global.setTimeout = ((fn: () => void) => {
@@ -67,9 +97,7 @@ describe("signAndSubmit timeout behavior", () => {
     });
     (client.getTransaction as jest.Mock)
       .mockResolvedValueOnce(makeGetTransactionResponse(rpc.Api.GetTransactionStatus.NOT_FOUND))
-      .mockResolvedValueOnce(
-        makeGetTransactionResponse(rpc.Api.GetTransactionStatus.SUCCESS)
-      );
+      .mockResolvedValueOnce(makeGetTransactionResponse(rpc.Api.GetTransactionStatus.SUCCESS));
 
     const hash = await signAndSubmit(client, xdr, keypair);
     expect(hash).toBe("tx-hash-1");
@@ -82,11 +110,11 @@ describe("signAndSubmit timeout behavior", () => {
       errorResult: null,
     });
     (client.getTransaction as jest.Mock).mockResolvedValue(
-      makeGetTransactionResponse(rpc.Api.GetTransactionStatus.NOT_FOUND)
+      makeGetTransactionResponse(rpc.Api.GetTransactionStatus.NOT_FOUND),
     );
 
     await expect(signAndSubmit(client, xdr, keypair)).rejects.toThrow(
-      "Transaction confirmation timeout"
+      "Transaction confirmation timeout",
     );
   }, 10000);
 
@@ -97,7 +125,7 @@ describe("signAndSubmit timeout behavior", () => {
       errorResult: null,
     });
     (client.getTransaction as jest.Mock).mockResolvedValue(
-      makeGetTransactionResponse(rpc.Api.GetTransactionStatus.NOT_FOUND)
+      makeGetTransactionResponse(rpc.Api.GetTransactionStatus.NOT_FOUND),
     );
 
     try {
