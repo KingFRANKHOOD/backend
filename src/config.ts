@@ -118,7 +118,10 @@ export const config = {
 export function validateRequiredEnv(): void {
   requireEnv("ADMIN_SECRET_KEY");
   requireEnv("PROJECT_REGISTRY_CONTRACT_ID");
-  validateEnvValue("STELLAR_NETWORK", config.STELLAR_NETWORK, ["testnet", "mainnet"]);
+  validateEnvValue("STELLAR_NETWORK", process.env.STELLAR_NETWORK || config.STELLAR_NETWORK, [
+    "testnet",
+    "mainnet",
+  ]);
 }
 
 /**

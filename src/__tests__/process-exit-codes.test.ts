@@ -1,4 +1,5 @@
 import { spawnSync } from "child_process";
+import http from "http";
 import path from "path";
 
 describe("process exit codes", () => {
@@ -19,7 +20,6 @@ describe("process exit codes", () => {
   });
 
   it("exits with code 1 when the port is already in use", () => {
-    const http = require("http") as typeof import("http");
     const port = 41000 + Math.floor(Math.random() * 1000);
 
     const firstServer = http.createServer();
